@@ -27,6 +27,7 @@ TaskHandle_t adcTask;
 
 static volatile uint8_t stopRequested;
 static volatile uint8_t stopped;
+static volatile uint8_t publishRequested;
 
 void initAndStartAdc() {
 	adcTask = xTaskGetCurrentTaskHandle();
@@ -231,6 +232,10 @@ void saveCountersAndStop() {
 	}
 }
 
+void publishSensorStates() {
+	publishRequested = 1;
+}
+
 void processCounter(uint8_t sensorType, uint8_t id) {
 	uint32_t topicId = getCounterSensorTopic(id);
 	uint32_t setTopicId = getCounterSetTopic(id);
@@ -294,6 +299,13 @@ void processAdc() {
 			}
 			stopped = 1;
 			vTaskSuspend(NULL);
+		}
+
+		if (publishRequested) {
+			publishRequested = 0;
+			for (uint8_t i = 0; i < 15; i++) {
+				sensorPublishFrequencyCounter[i] = ONE_MINUTE_FREQ_COUNT;
+			}
 		}
 
 		processSensor(homeConfig.alarm_1, 1);

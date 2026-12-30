@@ -35,15 +35,18 @@ static uint32_t selectSlot(void) {
 		}
 		return otaTrailer(OTA_SLOT_A)->sequence > otaTrailer(OTA_SLOT_B)->sequence ? OTA_SLOT_A : OTA_SLOT_B;
 	}
-	// nothing to return to, so start it even if it failed its trial
 	if (validA) {
 		return OTA_SLOT_A;
 	}
-	if (validB) {
+	if (validB && startable(OTA_SLOT_B)) {
 		return OTA_SLOT_B;
 	}
-	// flashed from the IDE, without a trailer
-	return otaVectorsValid(OTA_SLOT_A) ? OTA_SLOT_A : 0;
+	// flashed from the IDE, without a valid trailer
+	if (otaVectorsValid(OTA_SLOT_A)) {
+		return OTA_SLOT_A;
+	}
+	// nothing to return to, so start it even if it failed its trial
+	return validB ? OTA_SLOT_B : 0;
 }
 
 /* About 26 seconds, 17 to 35 with the tolerance of the internal oscillator */

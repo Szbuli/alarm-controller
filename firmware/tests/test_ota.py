@@ -367,6 +367,22 @@ class OtaTest(unittest.TestCase):
         self.update(device, 2)
         self.assert_running(device, 2)
 
+    def test_returns_to_firmware_flashed_from_the_ide(self):
+        without_trailer = flash_with(self.images[1][0], with_trailer=False)
+        old_trailer = flash_with(self.images[1][0])
+        old_trailer[build.SLOTS["a"] - FLASH + 1000] ^= 1
+        for flash in (without_trailer, old_trailer):
+            for faulty in (3, 4):
+                with self.subTest(old_trailer=flash is old_trailer, faulty=faulty):
+                    device = Device(flash)
+                    with self.assertRaises(can_ota.OtaError):
+                        self.update(device, faulty)
+                    device.sleep(200)
+                    self.assertEqual(device.starts, [1, faulty, 1])
+                    self.assert_running(device, 1)
+                    self.update(device, 2)
+                    self.assert_running(device, 2)
+
     def test_bootloader_accepts_the_real_firmware(self):
         for slot in "ab":
             image = (build.BUILD / f"alarm-controller-slot-{slot}.bin").read_bytes()

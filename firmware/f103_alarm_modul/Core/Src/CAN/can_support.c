@@ -14,6 +14,8 @@
 #include "home_adc.h"
 #include "ota/ota.h"
 
+#define SEND_TIMEOUT_MS 1000
+
 osMessageQId canSendQueueHandle;
 osMessageQId canReceiveQueueHandle;
 
@@ -115,30 +117,46 @@ void putCanMessageToQueueFromInterrupt(uint32_t stdId, uint8_t *dataArray, uint8
 	portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
+static int sendMessage(const CAN_OBJECT *message) {
+	TxHeader.ExtId = (((uint32_t) message->topicId << 16) | homeConfig.deviceId);
+
+	for (uint8_t i = 0; i < message->DLC; i++) {
+		TxData[i] = message->data[i];
+	}
+
+	TxHeader.DLC = message->DLC;
+	TxHeader.RTR = message->RTR;
+
+	if (HAL_CAN_AddTxMessage(&MY_CAN, &TxHeader, TxData, &TxMailbox) != HAL_OK) {
+		home_error(CAN_FAILED_TX);
+		return 0;
+	}
+
+	for (uint16_t i = 0; i < SEND_TIMEOUT_MS; i++) {
+		if (!HAL_CAN_IsTxMessagePending(&MY_CAN, TxMailbox)) {
+			return 1;
+		}
+		osDelay(1);
+	}
+	HAL_CAN_AbortTxRequest(&MY_CAN, TxMailbox);
+	return 0;
+}
+
 void sendCANMessageFromQueue() {
 	if (canSendQueueHandle == NULL) {
 		vTaskDelete(NULL);
 	} else {
 		CAN_OBJECT canObject;
+		uint8_t busAvailable = 1;
 		for (;;) {
 			if (xQueueReceive(canSendQueueHandle, &canObject, portMAX_DELAY)) {
-
-				TxHeader.ExtId = (((uint32_t) canObject.topicId << 16) | homeConfig.deviceId);
-
-				for (uint8_t i = 0; i < canObject.DLC; i++) {
-					TxData[i] = canObject.data[i];
-				}
-
-				TxHeader.DLC = canObject.DLC;
-				TxHeader.RTR = canObject.RTR;
-
-				while (HAL_CAN_GetTxMailboxesFreeLevel(&MY_CAN) == 0) {
-					osDelay(10);
-				}
-
-				HAL_StatusTypeDef status = HAL_CAN_AddTxMessage(&MY_CAN, &TxHeader, TxData, &TxMailbox);
-				if (status != HAL_OK) {
-					home_error(CAN_FAILED_TX);
+				if (!sendMessage(&canObject)) {
+					// old states must not arrive after the outage
+					xQueueReset(canSendQueueHandle);
+					busAvailable = 0;
+				} else if (!busAvailable) {
+					busAvailable = 1;
+					publishSensorStates();
 				}
 			}
 		}
