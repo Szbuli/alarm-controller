@@ -89,7 +89,7 @@ All topics start with `smarthome/alarm_controller/<device ID>/`.
 | `sensor/<input>/set_count` | both | new counter value |
 | `sensor/<input>/config` | both | input type |
 | `status` | from the board | `online` or `offline`, from the heartbeat that the board sends every 30 seconds |
-| `tamper` | from the board | tamper switch event |
+| `tamper` | from the board | `1` if the box is open, `0` if it is closed, on change and every minute. Only if `tamper/config` is `ON`. The switch must be closed while the box is closed. |
 | `tamper/config` | to the board | `ON` or `OFF`, default `OFF` |
 | `heartbeat/config` | to the board | `ON` or `OFF`: blinking of the status LED, default `ON`. The heartbeat message is always sent. |
 | `factory_reset` | to the board | any number from 0 to 255 |

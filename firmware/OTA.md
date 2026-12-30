@@ -65,7 +65,7 @@ Numbers are little-endian. The image is sent in blocks of 256 bytes. After each 
 
 ## Tests
 
-The tests run the real bootloader and update code in an emulated microcontroller. They cover lost frames, faulty firmware and power cuts. `test_can_send.py` covers the messages of the firmware during a CAN outage, and `test_counters.py` the counters and settings when the FRAM has errors.
+The tests run the real bootloader and update code in an emulated microcontroller. They cover lost frames, faulty firmware and power cuts. `test_can_send.py` covers the messages of the firmware during a CAN outage, and `test_counters.py` the counters and settings when the FRAM has errors. `test_tamper.py` covers the tamper switch.
 
 ```sh
 pip install unicorn
@@ -73,4 +73,5 @@ python firmware/tools/build.py
 python firmware/tests/test_ota.py
 python firmware/tests/test_can_send.py
 python firmware/tests/test_counters.py
+python firmware/tests/test_tamper.py
 ```
