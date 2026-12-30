@@ -49,6 +49,14 @@ static uint32_t selectSlot(void) {
 	return validB ? OTA_SLOT_B : 0;
 }
 
+static uint32_t previousSlot(uint32_t slot) {
+	uint32_t other = slot == OTA_SLOT_A ? OTA_SLOT_B : OTA_SLOT_A;
+	if (otaImageValid(other) && startable(other)) {
+		return other;
+	}
+	return otaVectorsValid(OTA_SLOT_A) ? OTA_SLOT_A : slot;
+}
+
 /* About 26 seconds, 17 to 35 with the tolerance of the internal oscillator */
 static void startWatchdog(void) {
 	DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;
@@ -82,8 +90,9 @@ void Reset_Handler(void) {
 	startWatchdog();
 
 	const OtaTrailer *trailer = otaTrailer(slot);
-	if (trailer->magic == OTA_TRAILER_MAGIC && !confirmed(slot) && trailer->tried == OTA_FLAG_CLEAR) {
-		otaFlashSetFlag(&trailer->tried);
+	if (trailer->magic == OTA_TRAILER_MAGIC && !confirmed(slot) && trailer->tried == OTA_FLAG_CLEAR
+			&& !otaFlashSetFlag(&trailer->tried)) {
+		slot = previousSlot(slot);
 	}
 
 	SCB->VTOR = slot;

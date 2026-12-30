@@ -238,7 +238,11 @@ void StartInitTask(void const * argument)
 
 	checkAndDoFactoryResetIfNeeded();
 
-	readConfigOnStartup();
+	if (readConfigOnStartup() != HAL_OK) {
+		home_error(EEPROM_FAILED);
+		osDelay(1000);
+		HAL_NVIC_SystemReset();
+	}
 
 	if (homeConfig.deviceId == 0x0000 || homeConfig.deviceId == 0xFFFF) {
 		homeConfig.listenForDeviceIdMode = 1;
@@ -293,9 +297,13 @@ void StartHeartbeatTask(void const * argument)
 		if (i == 29) {
 			putCanMessageToQueue(ALARM_CONTROLLER_HEARTBEAT, &heartbeat, 1, CAN_RTR_DATA);
 			i = 0;
+		} else {
+			i++;
 		}
-
-		i++;
+		if (canBusRecovered()) {
+			publishConfigForAutoDiscovery();
+			publishSensorConfigs();
+		}
 	}
   /* USER CODE END StartHeartbeatTask */
 }
@@ -324,7 +332,7 @@ void StartWatchdogTask(void const *argument) {
 		// the bootloader started the watchdog
 		IWDG->KR = 0xAAAA;
 		if (otaTrialExpired(HAL_GetTick())) {
-			HAL_NVIC_SystemReset();
+			otaRestart();
 		}
 		osDelay(1000);
 	}

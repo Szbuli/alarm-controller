@@ -18,9 +18,10 @@
 #define PORT_CAN_FREE PORT(0x1C)
 #define PORT_CAN_ABORT PORT(0x20)
 #define PORT_PUBLISH PORT(0x24)
+#define PORT_START PORT(0x28)
+#define PORT_RECOVERED PORT(0x2C)
 
 extern uint32_t _estack, _sbss, _ebss;
-extern osMessageQId canSendQueueHandle;
 void Reset_Handler(void);
 
 __attribute__((section(".isr_vector"), used))
@@ -30,6 +31,9 @@ CAN_HandleTypeDef hcan;
 HomeConfig homeConfig;
 
 BaseType_t xQueueReceive(QueueHandle_t queue, void *buffer, TickType_t ticks) {
+	if (canBusRecovered()) {
+		PORT_RECOVERED = 1;
+	}
 	while (PORT_QUEUE_LENGTH == 0) {
 		PORT_DELAY = 1;
 	}
@@ -54,8 +58,29 @@ void vTaskDelete(TaskHandle_t task) {
 	}
 }
 
-uint32_t HAL_CAN_GetTxMailboxesFreeLevel(const CAN_HandleTypeDef *handle) {
-	return __builtin_popcount(PORT_CAN_FREE);
+HAL_StatusTypeDef HAL_CAN_Init(CAN_HandleTypeDef *handle) {
+	handle->State = HAL_CAN_STATE_READY;
+	return HAL_OK;
+}
+
+HAL_StatusTypeDef HAL_CAN_ConfigFilter(CAN_HandleTypeDef *handle, const CAN_FilterTypeDef *filter) {
+	return handle->State == HAL_CAN_STATE_READY ? HAL_OK : HAL_ERROR;
+}
+
+HAL_StatusTypeDef HAL_CAN_Start(CAN_HandleTypeDef *handle) {
+	if (handle->State != HAL_CAN_STATE_READY) {
+		return HAL_ERROR;
+	}
+	handle->State = PORT_START ? HAL_CAN_STATE_LISTENING : HAL_CAN_STATE_ERROR;
+	return handle->State == HAL_CAN_STATE_LISTENING ? HAL_OK : HAL_ERROR;
+}
+
+HAL_StatusTypeDef HAL_CAN_ActivateNotification(CAN_HandleTypeDef *handle, uint32_t interrupts) {
+	return handle->State == HAL_CAN_STATE_LISTENING ? HAL_OK : HAL_ERROR;
+}
+
+HAL_CAN_StateTypeDef HAL_CAN_GetState(const CAN_HandleTypeDef *handle) {
+	return handle->State;
 }
 
 uint32_t HAL_CAN_IsTxMessagePending(const CAN_HandleTypeDef *handle, uint32_t mailboxes) {
@@ -65,7 +90,7 @@ uint32_t HAL_CAN_IsTxMessagePending(const CAN_HandleTypeDef *handle, uint32_t ma
 HAL_StatusTypeDef HAL_CAN_AddTxMessage(CAN_HandleTypeDef *handle, const CAN_TxHeaderTypeDef *header, const uint8_t data[],
 		uint32_t *mailbox) {
 	uint32_t free = PORT_CAN_FREE;
-	if (free == 0) {
+	if (free == 0 || handle->State != HAL_CAN_STATE_LISTENING) {
 		return HAL_ERROR;
 	}
 	*mailbox = free & -free;
@@ -91,6 +116,7 @@ void Reset_Handler(void) {
 		*target++ = 0;
 	}
 	homeConfig.deviceId = 5;
-	canSendQueueHandle = (osMessageQId) 1;
+	HAL_CAN_Init(&hcan);
+	initCan((osMessageQId) 1, (osMessageQId) 1);
 	sendCANMessageFromQueue();
 }

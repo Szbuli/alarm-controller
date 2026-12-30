@@ -137,6 +137,13 @@
 									<listOptionValue builtIn="false" value="../Drivers/CMSIS/Include"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/FreeRTOS/Source/include"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM3"/>
+									<listOptionValue builtIn="false" value="../Core/Inc/CAN"/>
+									<listOptionValue builtIn="false" value="../Core/Inc/config"/>
+									<listOptionValue builtIn="false" value="../Core/Inc/eeprom"/>
+									<listOptionValue builtIn="false" value="../Core/Inc/log"/>
+									<listOptionValue builtIn="false" value="../Core/Inc/sensors"/>
+									<listOptionValue builtIn="false" value="../Core/Inc/sensors/adc"/>
+									<listOptionValue builtIn="false" value="../Core/Inc/sensors/input"/>
 									<listOptionValue builtIn="false" value="../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS"/>
 								</option>
 								<inputType id="com.st.stm32cube.ide.mcu.gnu.managedbuild.tool.c.compiler.input.c.425459285" superClass="com.st.stm32cube.ide.mcu.gnu.managedbuild.tool.c.compiler.input.c"/>

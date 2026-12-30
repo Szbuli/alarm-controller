@@ -42,15 +42,17 @@ def build_image():
 class Board:
     """Produces the messages of 15 alarm inputs. The clock is simulated, in milliseconds."""
 
-    def __init__(self, image, outage=(0, 0), door=(), burst=0):
+    def __init__(self, image, outage=(0, 0), door=(), burst=0, stuck_until=0):
         self.image = image
         self.outage = outage
+        self.stuck_until = stuck_until
         self.now = 0
         self.states = [0] * INPUTS
         self.queue = collections.deque()
         self.mailboxes = {}
         self.sent = []
         self.published = []
+        self.recovered = []
         self.events = [(time, "door") for time in door]
         self.events += [(time, "heartbeat") for time in range(1000, 60 * MINUTE, MINUTE // 2)]
         self.events += [(time, "states") for time in range(MINUTE, 60 * MINUTE, MINUTE)]
@@ -115,6 +117,8 @@ class Board:
             answer = self.current.value
         elif port == 0x1C:
             answer = 7 & ~sum(self.mailboxes)
+        elif port == 0x28:
+            answer = self.now >= self.stuck_until
         else:
             raise AssertionError(f"unexpected read of {address:#x}")
         uc.mem_write(address, struct.pack("<I", answer))
@@ -138,6 +142,10 @@ class Board:
         elif port == 0x24:
             self.published.append(self.now)
             self.put_states()
+        elif port == 0x2C:
+            self.recovered.append(self.now)
+        if self.now >= self.end:
+            uc.emu_stop()
 
 
 class CanSendTest(unittest.TestCase):
@@ -168,6 +176,15 @@ class CanSendTest(unittest.TestCase):
                 self.assertEqual({sent.topic for sent in after},
                                  {HEARTBEAT, *range(FIRST_INPUT, FIRST_INPUT + INPUTS)})
                 self.assertEqual(len(board.published), 1)
+                self.assertEqual(len(board.recovered), 1)
+
+    def test_starts_the_controller_when_the_bus_is_no_longer_stuck(self):
+        end = 5 * MINUTE + 10_000
+        board = Board(self.image, stuck_until=end, door=(2 * MINUTE,)).run(end + 45_000)
+        self.assertGreaterEqual(min(sent.time for sent in board.sent), end)
+        self.assertLess(max(sent.time - sent.created for sent in board.sent), 2000)
+        self.assertEqual({sent.value for sent in board.sent if sent.topic == FIRST_INPUT}, {1})
+        self.assertEqual((len(board.published), len(board.recovered)), (1, 1))
 
 
 if __name__ == "__main__":

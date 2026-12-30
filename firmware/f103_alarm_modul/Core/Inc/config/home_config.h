@@ -81,7 +81,7 @@ typedef struct {
 extern HomeConfig homeConfig;
 
 void checkAndDoFactoryResetIfNeeded();
-void readConfigOnStartup();
+HAL_StatusTypeDef readConfigOnStartup();
 void factoryReset();
 void configureSensor(uint16_t canId, uint8_t state);
 void configureTamper(uint8_t state);

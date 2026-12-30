@@ -64,6 +64,7 @@ class Device:
         self.now = 0.0
         self.flash_operations = 0
         self.cut_after = None
+        self.damaged = None
         self.starts = []
         self.outgoing = []
         self.power_on()
@@ -163,7 +164,7 @@ class Device:
             self.stop(AssertionError("the bootloader was overwritten"))
         elif old != b"\xff\xff" and value != 0:
             self.stop(AssertionError(f"write to flash that is not erased, at {address:#x}"))
-        elif self.flash_operation():
+        elif self.flash_operation() and address != self.damaged:
             self.corrections[address] = struct.pack("<H", value)
 
     def on_register_write(self, uc, access, address, size, value, _):
@@ -382,6 +383,18 @@ class OtaTest(unittest.TestCase):
                     self.assert_running(device, 1)
                     self.update(device, 2)
                     self.assert_running(device, 2)
+
+    def test_returns_when_the_trial_cannot_be_recorded(self):
+        for with_trailer in (True, False):
+            with self.subTest(with_trailer=with_trailer):
+                device = Device(flash_with(self.images[1][0], with_trailer))
+                # the tried flag of slot B
+                device.damaged = build.SLOTS["b"] + build.IMAGE_MAX_SIZE + 16
+                with self.assertRaises(can_ota.OtaError):
+                    self.update(device, 3)
+                device.sleep(120)
+                self.assertNotIn(3, device.starts)
+                self.assert_running(device, 1)
 
     def test_bootloader_accepts_the_real_firmware(self):
         for slot in "ab":

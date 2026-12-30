@@ -38,7 +38,7 @@ At every start the bootloader checks the CRC of both slots and starts the newest
 
 - the firmware hangs or crashes, and the watchdog restarts the board after about 26 seconds,
 - no confirmation arrives in 90 seconds, for example because CAN does not work,
-- the board loses power.
+- the board loses power, or restarts because someone changed one of its settings. Do not change settings during an update.
 
 After the confirmation there is no automatic return. The settings and counters in the FRAM are not part of the update, so a new version must keep their layout, or the previous one could not read them.
 
@@ -65,11 +65,12 @@ Numbers are little-endian. The image is sent in blocks of 256 bytes. After each 
 
 ## Tests
 
-The tests run the real bootloader and update code in an emulated microcontroller. They cover lost frames, faulty firmware and power cuts. `test_can_send.py` covers the messages of the firmware during a CAN outage.
+The tests run the real bootloader and update code in an emulated microcontroller. They cover lost frames, faulty firmware and power cuts. `test_can_send.py` covers the messages of the firmware during a CAN outage, and `test_counters.py` the counters and settings when the FRAM has errors.
 
 ```sh
 pip install unicorn
 python firmware/tools/build.py
 python firmware/tests/test_ota.py
 python firmware/tests/test_can_send.py
+python firmware/tests/test_counters.py
 ```

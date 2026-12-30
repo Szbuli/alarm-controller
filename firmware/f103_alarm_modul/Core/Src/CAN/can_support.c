@@ -25,6 +25,44 @@ uint8_t TxData[8];
 uint8_t RxData[8];
 uint32_t TxMailbox;
 
+static volatile uint8_t busRecovered;
+
+static HAL_StatusTypeDef startCan() {
+	//filter for room specific
+	CAN_FilterTypeDef sFilterConfig;
+	sFilterConfig.FilterBank = 0;
+	sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK;
+	sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;
+	sFilterConfig.FilterIdHigh = (homeConfig.deviceId >> 13) & 0x7;
+	sFilterConfig.FilterIdLow = (homeConfig.deviceId & 0x1FFF) << 3;
+	//mask for roomId
+	if (homeConfig.listenForDeviceIdMode != 0) {
+		sFilterConfig.FilterMaskIdHigh = 0;
+		sFilterConfig.FilterMaskIdLow = 0;
+	} else {
+		sFilterConfig.FilterMaskIdHigh = 0b0000000000000111;
+		sFilterConfig.FilterMaskIdLow = 0b1111111111111000;
+	}
+
+	sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO0;
+	sFilterConfig.FilterActivation = ENABLE;
+
+	//filter for broadcast
+	/*sFilterConfig.FilterBank = 1;
+	 sFilterConfig.FilterIdHigh = 0x0000;
+	 sFilterConfig.FilterIdLow = 0x0000;
+	 if (HAL_CAN_ConfigFilter(&MY_CAN, &sFilterConfig) != HAL_OK) {
+	 return HAL_ERROR;
+	 }*/
+
+	if (HAL_CAN_ConfigFilter(&MY_CAN, &sFilterConfig) != HAL_OK || HAL_CAN_Start(&MY_CAN) != HAL_OK
+			|| HAL_CAN_ActivateNotification(&MY_CAN, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) {
+		home_error(CAN_INIT_FAILED);
+		return HAL_ERROR;
+	}
+	return HAL_OK;
+}
+
 HAL_StatusTypeDef initCan(osMessageQId canSendQueueHandleArgument, osMessageQId canReceiveQueueHandleArgument) {
 
 	canSendQueueHandle = canSendQueueHandleArgument;
@@ -45,43 +83,7 @@ HAL_StatusTypeDef initCan(osMessageQId canSendQueueHandleArgument, osMessageQId 
 	TxHeader.IDE = CAN_ID_EXT;
 	TxHeader.TransmitGlobalTime = DISABLE;
 
-	//filter for room specific
-	CAN_FilterTypeDef sFilterConfig;
-	sFilterConfig.FilterBank = 0;
-	sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK;
-	sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;
-	sFilterConfig.FilterIdHigh = (homeConfig.deviceId >> 13) & 0x7;
-	sFilterConfig.FilterIdLow = (homeConfig.deviceId & 0x1FFF) << 3;
-	//mask for roomId
-	if (homeConfig.listenForDeviceIdMode != 0) {
-		sFilterConfig.FilterMaskIdHigh = 0;
-		sFilterConfig.FilterMaskIdLow = 0;
-	} else {
-		sFilterConfig.FilterMaskIdHigh = 0b0000000000000111;
-		sFilterConfig.FilterMaskIdLow = 0b1111111111111000;
-	}
-
-	sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO0;
-	sFilterConfig.FilterActivation = ENABLE;
-	if (HAL_CAN_ConfigFilter(&MY_CAN, &sFilterConfig) != HAL_OK) {
-		return HAL_ERROR;
-	}
-
-	//filter for broadcast
-	/*sFilterConfig.FilterBank = 1;
-	 sFilterConfig.FilterIdHigh = 0x0000;
-	 sFilterConfig.FilterIdLow = 0x0000;
-	 if (HAL_CAN_ConfigFilter(&MY_CAN, &sFilterConfig) != HAL_OK) {
-	 return HAL_ERROR;
-	 }*/
-
-	if (HAL_CAN_Start(&MY_CAN) != HAL_OK) {
-		home_error(CAN_INIT_FAILED);
-	}
-
-	if (HAL_CAN_ActivateNotification(&MY_CAN, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) {
-		home_error(CAN_INIT_FAILED);
-	}
+	startCan();
 
 	return HAL_OK;
 }
@@ -149,6 +151,14 @@ void sendCANMessageFromQueue() {
 		CAN_OBJECT canObject;
 		uint8_t busAvailable = 1;
 		for (;;) {
+			// the start fails while the bus is stuck
+			if (HAL_CAN_GetState(&MY_CAN) != HAL_CAN_STATE_LISTENING
+					&& (HAL_CAN_Init(&MY_CAN) != HAL_OK || startCan() != HAL_OK)) {
+				xQueueReset(canSendQueueHandle);
+				busAvailable = 0;
+				osDelay(1000);
+				continue;
+			}
 			if (xQueueReceive(canSendQueueHandle, &canObject, portMAX_DELAY)) {
 				if (!sendMessage(&canObject)) {
 					// old states must not arrive after the outage
@@ -156,11 +166,20 @@ void sendCANMessageFromQueue() {
 					busAvailable = 0;
 				} else if (!busAvailable) {
 					busAvailable = 1;
+					busRecovered = 1;
 					publishSensorStates();
 				}
 			}
 		}
 	}
+}
+
+uint8_t canBusRecovered() {
+	uint8_t recovered = busRecovered;
+	if (recovered) {
+		busRecovered = 0;
+	}
+	return recovered;
 }
 
 void otaSendReply(const uint8_t *data, uint8_t length) {
