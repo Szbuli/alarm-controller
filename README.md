@@ -110,7 +110,13 @@ Hold the reset-to-defaults button (S2, connected to PB8), restart the board with
    python firmware/tools/build.py
    ```
 
-4. Flash a board for the first time: connect an ST-LINK to the `PROGRAMMER` header (SWCLK, GND, SWDIO), power the board, erase the whole chip, and write `firmware/build/alarm-controller-<version>.hex` with STM32CubeProgrammer.
+4. Flash a board for the first time: connect an ST-LINK to the `PROGRAMMER` header (SWCLK, GND, SWDIO), power the board, and run this command. It erases the whole chip, writes the bootloader and the firmware, verifies them and restarts the board.
+
+   ```sh
+   STM32_Programmer_CLI -c port=SWD freq=480 mode=UR reset=HWrst -e all -w firmware/build/alarm-controller-<version>.hex -v -rst
+   ```
+
+   `STM32_Programmer_CLI` is part of STM32CubeProgrammer. STM32CubeIDE also contains it, in `plugins/com.st.stm32cube.ide.mcu.externaltools.cubeprogrammer.*/tools/bin`. If it reports `Cannot connect to access port 0` or `DEV_TARGET_CMD_ERR`, use a lower `freq`: the default 4000 kHz can be too fast for the cable.
 5. Install later versions [over CAN](firmware/OTA.md).
 
 Flashing does not erase the settings and the counters, because they are in the FRAM.
