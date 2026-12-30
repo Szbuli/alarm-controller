@@ -21,10 +21,10 @@ void sendCANMessageFromQueue();
 void receiveCANMessageFromQueue();
 
 typedef struct {
-	uint8_t *data;
-	uint32_t topicId;
+	uint16_t topicId;
 	uint8_t DLC;
 	uint8_t RTR;
+	uint8_t data[8];
 } CAN_OBJECT;
 
 typedef struct {

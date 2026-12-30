@@ -34,6 +34,7 @@
 #include "eeprom.h"
 #include "home_config.h"
 #include "ha_auto_discovery.h"
+#include "ota/ota.h"
 
 /* USER CODE END Includes */
 
@@ -67,6 +68,7 @@ osMessageQId CAN_RECEIVE_QUEUEHandle;
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
+void StartWatchdogTask(void const *argument);
 
 /* USER CODE END FunctionPrototypes */
 
@@ -128,7 +130,7 @@ void MX_FREERTOS_Init(void) {
 
 	/* Create the queue(s) */
 	/* definition and creation of CAN_SEND_QUEUE */
-	osMessageQDef(CAN_SEND_QUEUE, 150, CAN_OBJECT*);
+	osMessageQDef(CAN_SEND_QUEUE, 150, CAN_OBJECT);
 	CAN_SEND_QUEUEHandle = osMessageCreate(osMessageQ(CAN_SEND_QUEUE), NULL);
 
 	/* definition and creation of CAN_RECEIVE_QUEUE */
@@ -149,7 +151,7 @@ void MX_FREERTOS_Init(void) {
 	adcTaskHandle = osThreadCreate(osThread(adcTask), NULL);
 
 	/* definition and creation of canReceiveTask */
-	osThreadDef(canReceiveTask, StartCanReceiveTask, osPriorityNormal, 0, 128);
+	osThreadDef(canReceiveTask, StartCanReceiveTask, osPriorityNormal, 0, 192);
 	canReceiveTaskHandle = osThreadCreate(osThread(canReceiveTask), NULL);
 
 	/* definition and creation of initTask */
@@ -165,7 +167,8 @@ void MX_FREERTOS_Init(void) {
 	tamperTaskHandle = osThreadCreate(osThread(tamperTask), NULL);
 
 	/* USER CODE BEGIN RTOS_THREADS */
-	/* add threads, ... */
+	osThreadDef(watchdogTask, StartWatchdogTask, osPriorityLow, 0, 128);
+	osThreadCreate(osThread(watchdogTask), NULL);
 	/* USER CODE END RTOS_THREADS */
 
 }
@@ -310,6 +313,16 @@ void StartTamperTask(void const *argument) {
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+void StartWatchdogTask(void const *argument) {
+	for (;;) {
+		// the bootloader started the watchdog
+		IWDG->KR = 0xAAAA;
+		if (otaTrialExpired(HAL_GetTick())) {
+			HAL_NVIC_SystemReset();
+		}
+		osDelay(1000);
+	}
+}
 
 /* USER CODE END Application */
 

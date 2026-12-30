@@ -120,7 +120,7 @@ void configureCounterCurrentValue(uint16_t typeId, uint64_t counterValue) {
 		write8ByteEEPROM(ADDRESS_COUNTER_11, counterValue);
 	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_12) {
 		write8ByteEEPROM(ADDRESS_COUNTER_12, counterValue);
-	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_14) {
+	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_13) {
 		write8ByteEEPROM(ADDRESS_COUNTER_13, counterValue);
 	} else if (typeId == ALARM_CONTROLLER_COUNTER_SET_14) {
 		write8ByteEEPROM(ADDRESS_COUNTER_14, counterValue);

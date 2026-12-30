@@ -27,5 +27,6 @@ extern __IO uint16_t rawAdcData[16];
 
 void initAndStartAdc();
 void processAdc();
+void saveCountersAndStop();
 
 #endif /* SENSORS_ADC_HOME_ADC_H_ */

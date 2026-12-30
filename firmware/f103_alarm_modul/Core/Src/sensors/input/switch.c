@@ -38,7 +38,8 @@ void processTamperEvents() {
 		GPIO_PinState tamper_state = HAL_GPIO_ReadPin(TAMPER_GPIO_Port, TAMPER_Pin);
 
 		if (tamper_state == GPIO_PIN_RESET) {
-			putCanMessageToQueue(ALARM_CONTROLLER_TAMPER, NULL, 0, CAN_RTR_REMOTE);
+			uint8_t tampered = 1;
+			putCanMessageToQueue(ALARM_CONTROLLER_TAMPER, &tampered, 1, CAN_RTR_DATA);
 		}
 
 	}

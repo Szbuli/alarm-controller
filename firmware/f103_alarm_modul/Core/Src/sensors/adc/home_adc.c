@@ -25,6 +25,9 @@ uint16_t sensorCounter[15] = { 0 };
 
 TaskHandle_t adcTask;
 
+static volatile uint8_t stopRequested;
+static volatile uint8_t stopped;
+
 void initAndStartAdc() {
 	adcTask = xTaskGetCurrentTaskHandle();
 
@@ -213,6 +216,21 @@ void processAlarmSensor(uint8_t id) {
 	}
 }
 
+static uint64_t saveCounter(uint8_t id) {
+	uint16_t counterMemoryAddress = getCounterMemoryAddress(id);
+	uint64_t newCounterValue = read8ByteEEPROM(counterMemoryAddress) + sensorCounter[id - 1];
+	write8ByteEEPROM(counterMemoryAddress, newCounterValue);
+	sensorCounter[id - 1] = 0;
+	return newCounterValue;
+}
+
+void saveCountersAndStop() {
+	stopRequested = 1;
+	for (uint8_t i = 0; i < 100 && !stopped; i++) {
+		osDelay(50);
+	}
+}
+
 void processCounter(uint8_t sensorType, uint8_t id) {
 	uint32_t topicId = getCounterSensorTopic(id);
 	uint32_t setTopicId = getCounterSetTopic(id);
@@ -230,18 +248,12 @@ void processCounter(uint8_t sensorType, uint8_t id) {
 	//send count every 60 sec
 	if (sensorPublishFrequencyCounter[id - 1] >= ONE_MINUTE_FREQ_COUNT) {
 		sensorPublishFrequencyCounter[id - 1] = 0;
-		uint16_t counter = sensorCounter[id - 1];
-
-		uint16_t counterMemoryAddress = getCounterMemoryAddress(id);
-		uint64_t currentCounter = read8ByteEEPROM(counterMemoryAddress);
-		uint64_t newCounterValue = currentCounter + counter;
-		write8ByteEEPROM(counterMemoryAddress, newCounterValue);
+		uint64_t newCounterValue = saveCounter(id);
 
 		uint8_t temps[] = { (newCounterValue >> 56) & 0xFF, (newCounterValue >> 48) & 0xFF, (newCounterValue >> 40) & 0xFF, (newCounterValue >> 32) & 0xFF,
 				(newCounterValue >> 24) & 0xFF, (newCounterValue >> 16) & 0xFF, (newCounterValue >> 8) & 0xFF, newCounterValue & 0xFF };
 		putCanMessageToQueue(topicId, temps, 8, CAN_RTR_DATA);
 		putCanMessageToQueue(setTopicId, temps, 8, CAN_RTR_DATA);
-		sensorCounter[id - 1] = 0;
 	}
 }
 
@@ -273,6 +285,16 @@ void processSensor(uint8_t sensorType, uint8_t id) {
 void processAdc() {
 	for (;;) {
 		ulTaskNotifyTake( pdTRUE, portMAX_DELAY);
+
+		if (stopRequested) {
+			for (uint8_t id = 1; id <= 15; id++) {
+				if (sensorCounter[id - 1] != 0) {
+					saveCounter(id);
+				}
+			}
+			stopped = 1;
+			vTaskSuspend(NULL);
+		}
 
 		processSensor(homeConfig.alarm_1, 1);
 		processSensor(homeConfig.alarm_2, 2);
