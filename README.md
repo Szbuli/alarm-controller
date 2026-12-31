@@ -75,7 +75,7 @@ The board compares each input with its own supply voltage, so the readings do no
    | `3` | pulse counter, counts when the contact opens |
    | `4` | pulse counter, counts when the contact closes |
 
-   The board restarts after every change.
+   The board restarts after every change. It ignores a value that is already set.
 
 ## MQTT topics
 
